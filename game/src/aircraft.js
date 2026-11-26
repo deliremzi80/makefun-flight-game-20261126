@@ -97,7 +97,7 @@ export class Aircraft {
     this.yawRate += (targetYawRate - this.yawRate) * Math.min(1.0, dt * 5.0);
 
     // 4. Apply Rotations (Local Aircraft Axes)
-    const pitchDelta = new Quat().fromEuler(this.pitchRate * dt, 0, 0);
+    const pitchDelta = new Quat().fromEuler(-this.pitchRate * dt, 0, 0);
     const yawDelta = new Quat().fromEuler(0, this.yawRate * dt, 0);
     const rollDelta = new Quat().fromEuler(0, 0, -this.rollRate * dt);
 

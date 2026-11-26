@@ -103,15 +103,21 @@ function handleRingPasses() {
   }
 }
 
-function completeMission() {
+function completeMission(msg = 'COURSE CLEARED') {
   isPlaying = false;
   isGameOver = true;
 
+  const header = screenComplete.querySelector('h2');
+  if (header) header.textContent = msg;
   finalScore.textContent = score.toString();
   finalTime.textContent = timeVal.textContent;
-  finalRings.textContent = '12 / 12';
+  finalRings.textContent = `${world.getClearedCount()} / 12`;
   screenComplete.classList.remove('hidden');
 }
+
+// User interaction wakeup for Web Audio API
+window.addEventListener('keydown', () => sound.init(), { once: true });
+window.addEventListener('pointerdown', () => sound.init(), { once: true });
 
 function startFlight() {
   sound.init();
@@ -189,7 +195,25 @@ if (shotName) {
       }
 
       aircraft.update(dt, inputState);
+
+      // Terrain and runway collision check
+      const groundElev = world.getElevationAt(aircraft.pos.x, aircraft.pos.z);
+      if (aircraft.pos.y < groundElev + 3.0) {
+        aircraft.pos.y = groundElev + 3.0;
+        if (aircraft.vel.y < 0) aircraft.vel.y = 0;
+      }
+
       handleRingPasses();
+
+      // Check runway touchdown on final approach
+      if (!isGameOver && world.getClearedCount() >= 12) {
+        const inRunwayX = Math.abs(aircraft.pos.x) <= world.runway.width * 0.6;
+        const inRunwayZ = aircraft.pos.z >= world.runway.thresholdZ && aircraft.pos.z <= world.runway.endZ;
+        if (inRunwayX && inRunwayZ && aircraft.pos.y <= groundElev + 4.0 && aircraft.speedKnots < 200) {
+          score += 5000;
+          completeMission('CARRIER RUNWAY TOUCHDOWN');
+        }
+      }
 
       const isAb = aircraft.throttle > 1.0;
       sound.update(aircraft.throttle, aircraft.speedKnots, isAb, aircraft.isStalling);

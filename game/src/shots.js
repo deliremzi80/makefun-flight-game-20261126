@@ -21,7 +21,7 @@ export function stageShot(name, aircraft, world) {
     aircraft.rollDeg = 24; // Banked turn
     aircraft.gForce = 2.4;
 
-    aircraft.rot = new Quat().fromEuler(-4, 15, 24);
+    aircraft.rot = new Quat().fromEulerDeg(-4, 15, 24);
     aircraft.rot.rotateVector(new Vec3(0, 0, 1), aircraft.forward);
     aircraft.rot.rotateVector(new Vec3(0, 1, 0), aircraft.up);
     aircraft.rot.rotateVector(new Vec3(1, 0, 0), aircraft.right);
@@ -47,7 +47,7 @@ export function stageShot(name, aircraft, world) {
     aircraft.rollDeg = -12;
     aircraft.gForce = 1.2;
 
-    aircraft.rot = new Quat().fromEuler(2, 28, -12);
+    aircraft.rot = new Quat().fromEulerDeg(2, 28, -12);
     aircraft.rot.rotateVector(new Vec3(0, 0, 1), aircraft.forward);
     aircraft.rot.rotateVector(new Vec3(0, 1, 0), aircraft.up);
     aircraft.rot.rotateVector(new Vec3(1, 0, 0), aircraft.right);
@@ -73,7 +73,7 @@ export function stageShot(name, aircraft, world) {
     aircraft.rollDeg = 48; // Steep 48-degree high-G turn
     aircraft.gForce = 3.8;
 
-    aircraft.rot = new Quat().fromEuler(-2, 350, 48);
+    aircraft.rot = new Quat().fromEulerDeg(-2, 350, 48);
     aircraft.rot.rotateVector(new Vec3(0, 0, 1), aircraft.forward);
     aircraft.rot.rotateVector(new Vec3(0, 1, 0), aircraft.up);
     aircraft.rot.rotateVector(new Vec3(1, 0, 0), aircraft.right);
@@ -99,7 +99,7 @@ export function stageShot(name, aircraft, world) {
     aircraft.rollDeg = 0;
     aircraft.gForce = 1.0;
 
-    aircraft.rot = new Quat().fromEuler(3.5, 0, 0);
+    aircraft.rot = new Quat().fromEulerDeg(3.5, 0, 0);
     aircraft.rot.rotateVector(new Vec3(0, 0, 1), aircraft.forward);
     aircraft.rot.rotateVector(new Vec3(0, 1, 0), aircraft.up);
     aircraft.rot.rotateVector(new Vec3(1, 0, 0), aircraft.right);

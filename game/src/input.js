@@ -55,6 +55,35 @@ export class InputManager {
       this.mouseControl.pitch = 0;
       this.mouseControl.roll = 0;
     });
+
+    // Touch controls for mobile/tablet devices
+    window.addEventListener('touchstart', (e) => {
+      if (e.touches.length > 0) {
+        const touch = e.touches[0];
+        const cx = window.innerWidth / 2;
+        const cy = window.innerHeight / 2;
+        this.mouseControl.active = true;
+        this.mouseControl.roll = Math.max(-1, Math.min(1, (touch.clientX - cx) / (cx * 0.75)));
+        this.mouseControl.pitch = Math.max(-1, Math.min(1, (touch.clientY - cy) / (cy * 0.75)));
+      }
+    }, { passive: true });
+
+    window.addEventListener('touchmove', (e) => {
+      if (e.touches.length > 0) {
+        const touch = e.touches[0];
+        const cx = window.innerWidth / 2;
+        const cy = window.innerHeight / 2;
+        this.mouseControl.active = true;
+        this.mouseControl.roll = Math.max(-1, Math.min(1, (touch.clientX - cx) / (cx * 0.75)));
+        this.mouseControl.pitch = Math.max(-1, Math.min(1, (touch.clientY - cy) / (cy * 0.75)));
+      }
+    }, { passive: true });
+
+    window.addEventListener('touchend', () => {
+      this.mouseControl.active = false;
+      this.mouseControl.pitch = 0;
+      this.mouseControl.roll = 0;
+    });
   }
 
   getState() {

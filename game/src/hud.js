@@ -36,6 +36,8 @@ export class TacticalHUD {
     ctx.lineWidth = 1.5;
     ctx.strokeStyle = this.green;
     ctx.fillStyle = this.green;
+    ctx.shadowColor = 'rgba(0, 20, 10, 0.9)';
+    ctx.shadowBlur = 3;
 
     // 1. Center Reticle / Boresight Crosshair
     this.drawBoresight(ctx, cx, cy);
@@ -370,7 +372,8 @@ export class TacticalHUD {
       const rightDist = toTarget.x * aircraft.right.x + toTarget.y * aircraft.right.y + toTarget.z * aircraft.right.z;
       const upDist = toTarget.x * aircraft.up.x + toTarget.y * aircraft.up.y + toTarget.z * aircraft.up.z;
 
-      const fovScale = (w * 0.5) / Math.tan(30 * (Math.PI / 180));
+      const fovRad = (aircraft.throttle > 1.0 ? 68 : 60) * (Math.PI / 180);
+      const fovScale = (h * 0.5) / Math.tan(fovRad * 0.5);
       const screenX = w * 0.5 + (rightDist / fwdDist) * fovScale;
       const screenY = h * 0.5 - (upDist / fwdDist) * fovScale;
 
