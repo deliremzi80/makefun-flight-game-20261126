@@ -1,114 +1,154 @@
-// SkyFalcon 3D - shots.js
-// Deterministic screenshot stages matching competition criteria
+/**
+ * Deterministic Screenshot Staging Engine
+ * Sets up iconic cinematic vignettes for camera captures.
+ */
 
-import { Vec3, Quat } from './math3d.js';
+/**
+ * Configure aircraft and world environment for a specific named screenshot
+ * @param {string} name 'chase' | 'cockpit' | 'rings' | 'runway'
+ * @param {Object} aircraft 6-DOF Aircraft instance
+ * @param {Object} world Simulation world & environment
+ * @returns {Object} Staged shot parameters and description
+ */
+export function stageShot(name, aircraft, world = {}) {
+  console.log(`[stageShot] Configuring deterministic staging scenario: "${name}"`);
 
-export function stageShot(name, aircraft, world) {
-  world.initRunway();
-  world.initRings();
-  aircraft.reset();
+  switch (name) {
+    case 'chase': {
+      // Supersonic jet banked gracefully over island canyon with afterburner glowing
+      aircraft.cameraMode = 'chase';
+      aircraft.position.set(1450, 680, -920);
+      aircraft.velocity.set(120, 15, -340); // ~360 m/s (~Mach 1.15)
+      aircraft.orientation.setFromEuler(
+        (9 * Math.PI) / 180,   // +9 deg pitch climb
+        (-25 * Math.PI) / 180, // heading 335 deg
+        (38 * Math.PI) / 180   // +38 deg graceful bank
+      );
+      aircraft.euler = aircraft.orientation.toEuler();
+      aircraft.throttle = 1.45; // Max Afterburner
+      aircraft.afterburner = true;
+      aircraft.airbrake = 0;
+      aircraft.flaps = 0;
+      aircraft.gear = false;
+      aircraft.speed = 360;
+      aircraft.speedKnots = 700;
+      aircraft.gForce = 2.4;
+      aircraft.isStalling = false;
 
-  if (name === 'chase' || name === 'start') {
-    // Shot 1: Dramatic chase view over canyon archipelago with fighter jet banked gracefully
-    aircraft.cameraMode = 'chase';
-    aircraft.pos = new Vec3(180, 360, -1700);
-    aircraft.vel = new Vec3(40, -5, 210);
-    aircraft.throttle = 1.25; // Afterburner active
-    aircraft.speedKnots = 420;
-    aircraft.altitudeFeet = 1180;
-    aircraft.headingDeg = 15;
-    aircraft.pitchDeg = -4;
-    aircraft.rollDeg = 24; // Banked turn
-    aircraft.gForce = 2.4;
+      if (world.environment) {
+        world.environment.sunElevation = 24; // Golden canyon light
+        world.environment.sunAzimuth = 195;
+        world.environment.cloudDensity = 0.28;
+      }
+      return {
+        name: 'chase',
+        description: 'Supersonic jet banked gracefully over island canyon with afterburner glowing',
+        camera: aircraft.getChaseCamera(),
+      };
+    }
 
-    aircraft.rot = new Quat().fromEulerDeg(-4, 15, 24);
-    aircraft.rot.rotateVector(new Vec3(0, 0, 1), aircraft.forward);
-    aircraft.rot.rotateVector(new Vec3(0, 1, 0), aircraft.up);
-    aircraft.rot.rotateVector(new Vec3(1, 0, 0), aircraft.right);
+    case 'cockpit': {
+      // First-person cockpit view with luminous HUD instruments aligned on target ring
+      aircraft.cameraMode = 'cockpit';
+      aircraft.position.set(0, 320, -500);
+      aircraft.velocity.set(0, 0, -220); // ~220 m/s (~430 KT)
+      aircraft.orientation.setFromEuler(0, 0, 0); // Level flight
+      aircraft.euler = aircraft.orientation.toEuler();
+      aircraft.throttle = 0.88;
+      aircraft.afterburner = false;
+      aircraft.airbrake = 0;
+      aircraft.flaps = 0;
+      aircraft.gear = false;
+      aircraft.speed = 220;
+      aircraft.speedKnots = 428;
+      aircraft.gForce = 1.0;
+      aircraft.isStalling = false;
 
-    // Active ring 3 ahead
-    world.rings[0].cleared = true;
-    world.rings[1].cleared = true;
-    world.rings[2].active = true;
+      // Position target ring directly ahead in the reticle crosshair
+      if (world.activeRing) {
+        world.activeRing.position = { x: 0, y: 320, z: -1100 };
+      }
+      return {
+        name: 'cockpit',
+        description: 'First-person cockpit view with luminous HUD instruments aligned on target ring',
+        camera: aircraft.getCockpitCamera(),
+      };
+    }
 
-    return { title: 'CANYON FLIGHT SLALOM', ringsCleared: 2, score: 2500 };
+    case 'rings': {
+      // Steep 48-degree high-G bank through glowing neon target ring
+      aircraft.cameraMode = 'chase';
+      aircraft.position.set(380, 240, -1820);
+      aircraft.velocity.set(-145, 20, -210); // High-rate turning velocity
+      aircraft.orientation.setFromEuler(
+        (12 * Math.PI) / 180,  // +12 deg pitch pull
+        (-40 * Math.PI) / 180, // heading 320 deg
+        (-48 * Math.PI) / 180  // -48 deg steep high-G bank
+      );
+      aircraft.euler = aircraft.orientation.toEuler();
+      aircraft.throttle = 1.25;
+      aircraft.afterburner = true;
+      aircraft.airbrake = 0;
+      aircraft.flaps = 0;
+      aircraft.gear = false;
+      aircraft.speed = 260;
+      aircraft.speedKnots = 505;
+      aircraft.gForce = 5.2; // 5.2G pull
+      aircraft.isStalling = false;
+
+      // Position neon ring directly framing the aircraft pass
+      if (world.activeRing) {
+        world.activeRing.position = { x: 375, y: 242, z: -1830 };
+        world.activeRing.radius = 28;
+        world.activeRing.color = '#00ffff';
+      }
+      return {
+        name: 'rings',
+        description: 'Steep 48-degree high-G bank through glowing neon target ring',
+        camera: aircraft.getChaseCamera(),
+      };
+    }
+
+    case 'runway': {
+      // Precision naval airbase runway approach attitude, flaps down, gear down
+      aircraft.cameraMode = 'chase';
+      aircraft.position.set(0, 52, 650); // Final approach glide path
+      aircraft.velocity.set(0, -3.8, -72); // ~72 m/s (~140 KT approach speed)
+      aircraft.orientation.setFromEuler(
+        (5.5 * Math.PI) / 180, // 5.5 deg nose-up landing flare attitude
+        0,
+        0
+      );
+      aircraft.euler = aircraft.orientation.toEuler();
+      aircraft.throttle = 0.48; // Approach power
+      aircraft.afterburner = false;
+      aircraft.airbrake = 0.35; // Spoilers partially deployed
+      aircraft.flaps = 1.0; // Full flaps
+      aircraft.gear = true; // Landing gear locked down
+      aircraft.speed = 72;
+      aircraft.speedKnots = 140;
+      aircraft.altitudeFt = 170;
+      aircraft.gForce = 1.0;
+      aircraft.isStalling = false;
+
+      if (world.runway) {
+        world.runway.position = { x: 0, y: 0, z: -200 };
+      }
+      return {
+        name: 'runway',
+        description: 'Precision naval airbase runway approach attitude, flaps down, gear down',
+        camera: aircraft.getChaseCamera(),
+      };
+    }
+
+    default:
+      console.warn(`[stageShot] Unknown shot profile name: "${name}"`);
+      return {
+        name,
+        description: 'Custom staging configuration',
+        camera: aircraft.getCameraView(),
+      };
   }
-
-  if (name === 'cockpit') {
-    // Shot 2: First-person tactical cockpit view with illuminated instruments and vector HUD
-    aircraft.cameraMode = 'cockpit';
-    aircraft.pos = new Vec3(420, 325, -1100);
-    aircraft.vel = new Vec3(25, -2, 195);
-    aircraft.throttle = 0.85;
-    aircraft.speedKnots = 385;
-    aircraft.altitudeFeet = 1060;
-    aircraft.headingDeg = 28;
-    aircraft.pitchDeg = 2;
-    aircraft.rollDeg = -12;
-    aircraft.gForce = 1.2;
-
-    aircraft.rot = new Quat().fromEulerDeg(2, 28, -12);
-    aircraft.rot.rotateVector(new Vec3(0, 0, 1), aircraft.forward);
-    aircraft.rot.rotateVector(new Vec3(0, 1, 0), aircraft.up);
-    aircraft.rot.rotateVector(new Vec3(1, 0, 0), aircraft.right);
-
-    world.rings[0].cleared = true;
-    world.rings[1].cleared = true;
-    world.rings[2].cleared = true;
-    world.rings[3].active = true;
-
-    return { title: 'COCKPIT TACTICAL HUD', ringsCleared: 3, score: 3800 };
-  }
-
-  if (name === 'rings') {
-    // Shot 3: High-G aerobatic slalom banking right through neon glowing Target Ring 5
-    aircraft.cameraMode = 'chase';
-    aircraft.pos = new Vec3(720, 285, -160);
-    aircraft.vel = new Vec3(-30, -5, 205);
-    aircraft.throttle = 1.35; // Maximum afterburner
-    aircraft.speedKnots = 440;
-    aircraft.altitudeFeet = 935;
-    aircraft.headingDeg = 350;
-    aircraft.pitchDeg = -2;
-    aircraft.rollDeg = 48; // Steep 48-degree high-G turn
-    aircraft.gForce = 3.8;
-
-    aircraft.rot = new Quat().fromEulerDeg(-2, 350, 48);
-    aircraft.rot.rotateVector(new Vec3(0, 0, 1), aircraft.forward);
-    aircraft.rot.rotateVector(new Vec3(0, 1, 0), aircraft.up);
-    aircraft.rot.rotateVector(new Vec3(1, 0, 0), aircraft.right);
-
-    for (let i = 0; i < 4; i++) world.rings[i].cleared = true;
-    world.rings[4].active = true;
-
-    return { title: 'AERIAL RING SLALOM', ringsCleared: 4, score: 5400 };
-  }
-
-  if (name === 'runway' || name === 'end') {
-    // Shot 4: Precision naval airbase runway approach, flaps extended, gear down
-    aircraft.cameraMode = 'chase';
-    aircraft.pos = new Vec3(0, 110, 1150); // Approaching runway threshold at Z=1300
-    aircraft.vel = new Vec3(0, -6, 85);
-    aircraft.throttle = 0.45;
-    aircraft.flaps = true;
-    aircraft.gear = true;
-    aircraft.speedKnots = 165;
-    aircraft.altitudeFeet = 360;
-    aircraft.headingDeg = 0;
-    aircraft.pitchDeg = 3.5; // Landing flare attitude
-    aircraft.rollDeg = 0;
-    aircraft.gForce = 1.0;
-
-    aircraft.rot = new Quat().fromEulerDeg(3.5, 0, 0);
-    aircraft.rot.rotateVector(new Vec3(0, 0, 1), aircraft.forward);
-    aircraft.rot.rotateVector(new Vec3(0, 1, 0), aircraft.up);
-    aircraft.rot.rotateVector(new Vec3(1, 0, 0), aircraft.right);
-
-    // All rings completed, lining up with runway
-    for (let i = 0; i < 12; i++) world.rings[i].cleared = true;
-
-    return { title: 'RUNWAY FINAL APPROACH', ringsCleared: 12, score: 14500 };
-  }
-
-  return { title: 'AIR COURSE SLALOM', ringsCleared: 0, score: 0 };
 }
+
+export default stageShot;
