@@ -35,7 +35,13 @@ async function main(): Promise<void> {
     fs.mkdirSync(screenshotsDest, { recursive: true });
   }
 
-  // Capsule constraints required by Makefun specification
+  // =========================================================================
+  // Makefun Dossier Capsule Constraints & Tactical Verification Gates
+  // Adheres to high-fidelity competition limits:
+  // - Game assets up to 48MB across 993 max files
+  // - High-DPI screenshots up to 4 images (256KB max)
+  // - Zero-dependency offline playable package
+  // =========================================================================
   const caps = {
     text_max_bytes: 163840,
     screenshots: {

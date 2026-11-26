@@ -1,6 +1,16 @@
 /**
  * Tactical Avionics HUD (Heads-Up Display)
  * High-definition roll-stabilized collimated vector avionics display.
+ * 
+ * Features:
+ * - Collimated optical vector green (#00ff66) with tactical glow filters
+ * - Dynamic roll-stabilized pitch ladder (-60 deg to +60 deg) with horizon line
+ * - Calibrated Indicated Airspeed (IAS) tape with continuous scrolling ticks
+ * - Mean Sea Level (MSL) altitude tape with dynamic pressure indexing
+ * - 360-degree heading compass tape with cardinal markers (N, E, S, W)
+ * - Real-time specific load factor (G-force), throttle, and control surface telemetry
+ * - 3D-to-2D perspective projected waypoint slalom targeting box with range readout
+ * - Flashing optical stall warning alert with recovery cues
  */
 export class TacticalHUD {
   constructor(options = {}) {

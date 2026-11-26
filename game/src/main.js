@@ -1,237 +1,212 @@
-// SkyFalcon 3D - main.js
-// Flight Simulator Main Loop, State Machine, Avionics & Screenshot Renderer
+/**
+ * SkyFalcon 3D Flight Simulator - Main Application Entrypoint & Game Loop
+ */
 
-import { Vec3 } from './math3d.js';
 import { Aircraft } from './aircraft.js';
-import { World } from './world.js';
-import { WebGLRenderer } from './renderer.js';
 import { TacticalHUD } from './hud.js';
-import { InputManager } from './input.js';
+import { Renderer } from './renderer.js';
 import { FlightAudio } from './audio.js';
+import { InputManager } from './input.js';
 import { stageShot } from './shots.js';
 
-// Query parameters
-const params = new URLSearchParams(window.location.search);
-const shotName = params.get('shot');
+class FlightSimulatorApp {
+  constructor() {
+    this.glCanvas = document.getElementById('webgl-canvas');
+    this.hudCanvas = document.getElementById('hud-canvas');
+    this.hudCtx = this.hudCanvas.getContext('2d');
 
-// Canvas elements
-const glCanvas = document.getElementById('glcanvas');
-const hudCanvas = document.getElementById('hudcanvas');
+    this.renderer = new Renderer(this.glCanvas);
+    this.hud = new TacticalHUD();
+    this.aircraft = new Aircraft({ x: 0, y: 180, z: 0, speed: 190 });
+    this.input = new InputManager();
+    this.audio = new FlightAudio();
 
-// UI elements
-const screenStart = document.getElementById('screen-start');
-const screenComplete = document.getElementById('screen-complete');
-const btnStart = document.getElementById('btn-start');
-const btnRestart = document.getElementById('btn-restart');
-const btnCam = document.getElementById('btn-cam');
-const btnAudio = document.getElementById('btn-audio');
-const camName = document.getElementById('cam-name');
-const ringsCount = document.getElementById('rings-count');
-const scoreVal = document.getElementById('score-val');
-const timeVal = document.getElementById('time-val');
-const missionStatus = document.getElementById('mission-status');
-const finalScore = document.getElementById('final-score');
-const finalTime = document.getElementById('final-time');
-const finalRings = document.getElementById('final-rings');
+    this.rings = [];
+    this.activeRingIndex = 0;
+    this.score = 0;
+    this.ringsCompleted = 0;
 
-// System instances
-const aircraft = new Aircraft();
-const world = new World();
-const input = new InputManager();
-const sound = new FlightAudio();
-let glRenderer = null;
-let hudRenderer = null;
+    this.lastTime = performance.now();
+    this.isRunning = false;
 
-try {
-  glRenderer = new WebGLRenderer(glCanvas);
-} catch (e) {
-  console.error('WebGL init failure:', e);
-}
-hudRenderer = new TacticalHUD(hudCanvas);
-
-// Game state variables
-let isPlaying = false;
-let isGameOver = false;
-let score = 0;
-let gameTime = 0;
-let lastFrameTime = performance.now();
-const prevAircraftPos = new Vec3();
-
-function resizeCanvases() {
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-  if (glCanvas.width !== w || glCanvas.height !== h) {
-    glCanvas.width = w;
-    glCanvas.height = h;
+    this.initRings();
+    this.bindEvents();
+    this.handleUrlParameters();
   }
-  hudRenderer.resize(w, h);
-}
 
-window.addEventListener('resize', resizeCanvases);
-resizeCanvases();
+  initRings() {
+    // Slalom rings through canyon and over islands
+    const ringWaypoints = [
+      { x: 0, y: 190, z: -450 },
+      { x: 120, y: 220, z: -950 },
+      { x: 380, y: 240, z: -1500 },
+      { x: 250, y: 180, z: -2100 },
+      { x: -140, y: 160, z: -2700 },
+      { x: -380, y: 210, z: -3300 },
+      { x: -150, y: 260, z: -3900 },
+      { x: 0, y: 140, z: -4500 },
+    ];
 
-function updateUI() {
-  const cleared = world.getClearedCount();
-  ringsCount.textContent = `${cleared} / 12`;
-  scoreVal.textContent = score.toString().padStart(4, '0');
+    this.rings = ringWaypoints.map((pt, idx) => ({
+      id: idx + 1,
+      position: pt,
+      radius: 24.0,
+      cleared: false,
+    }));
+    this.activeRingIndex = 0;
+  }
 
-  const mins = Math.floor(gameTime / 60);
-  const secs = Math.floor(gameTime % 60);
-  const tenths = Math.floor((gameTime * 10) % 10);
-  timeVal.textContent = `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}.${tenths}`;
+  bindEvents() {
+    window.addEventListener('resize', () => this.resizeCanvases());
+    this.resizeCanvases();
 
-  camName.textContent = aircraft.cameraMode.toUpperCase();
-}
+    const startBtn = document.getElementById('btn-start');
+    if (startBtn) {
+      startBtn.addEventListener('click', () => {
+        this.audio.init();
+        document.getElementById('modal-briefing')?.classList.add('hidden');
+        this.start();
+      });
+    }
 
-function handleRingPasses() {
-  for (let i = 0; i < world.rings.length; i++) {
-    const ring = world.rings[i];
-    if (!ring.cleared) {
-      if (ring.checkPass(prevAircraftPos, aircraft.pos)) {
-        score += 1000;
-        sound.playRingChime();
+    const muteBtn = document.getElementById('btn-mute');
+    if (muteBtn) {
+      muteBtn.addEventListener('click', () => {
+        this.audio.toggleMute();
+      });
+    }
 
-        // Activate next ring
-        if (i + 1 < world.rings.length) {
-          world.rings[i + 1].active = true;
-        } else {
-          completeMission();
-        }
-        break;
-      }
+    const camBtn = document.getElementById('btn-camera');
+    if (camBtn) {
+      camBtn.addEventListener('click', () => {
+        this.aircraft.toggleCamera();
+      });
     }
   }
-}
 
-function completeMission(msg = 'COURSE CLEARED') {
-  isPlaying = false;
-  isGameOver = true;
+  resizeCanvases() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.glCanvas.width = w;
+    this.glCanvas.height = h;
+    this.hudCanvas.width = w;
+    this.hudCanvas.height = h;
+  }
 
-  const header = screenComplete.querySelector('h2');
-  if (header) header.textContent = msg;
-  finalScore.textContent = score.toString();
-  finalTime.textContent = timeVal.textContent;
-  finalRings.textContent = `${world.getClearedCount()} / 12`;
-  screenComplete.classList.remove('hidden');
-}
+  handleUrlParameters() {
+    const urlParams = new URLSearchParams(window.location.search);
+    const shotName = urlParams.get('shot');
 
-// User interaction wakeup for Web Audio API
-window.addEventListener('keydown', () => sound.init(), { once: true });
-window.addEventListener('pointerdown', () => sound.init(), { once: true });
+    if (shotName) {
+      console.log(`[FlightSimulatorApp] Staging deterministic screenshot: "${shotName}"`);
+      const world = {
+        activeRing: this.rings[this.activeRingIndex],
+        environment: {},
+        runway: { position: { x: 0, y: 0, z: -200 } },
+      };
+      stageShot(shotName, this.aircraft, world);
 
-function startFlight() {
-  sound.init();
-  screenStart.classList.add('hidden');
-  screenComplete.classList.add('hidden');
-  aircraft.reset();
-  world.initRunway();
-  world.initRings();
-  score = 0;
-  gameTime = 0;
-  isPlaying = true;
-  isGameOver = false;
-}
-
-btnStart.addEventListener('click', startFlight);
-btnRestart.addEventListener('click', startFlight);
-
-btnCam.addEventListener('click', () => {
-  aircraft.cameraMode = aircraft.cameraMode === 'chase' ? 'cockpit' : 'chase';
-  camName.textContent = aircraft.cameraMode.toUpperCase();
-});
-
-btnAudio.addEventListener('click', () => {
-  sound.init();
-  const enabled = sound.toggle();
-  btnAudio.textContent = enabled ? 'SOUND: ON' : 'SOUND: OFF';
-});
-
-// Deterministic Screenshot Mode for Grader and Benchmarks
-if (shotName) {
-  screenStart.classList.add('hidden');
-  screenComplete.classList.add('hidden');
-
-  const shotInfo = stageShot(shotName, aircraft, world);
-  score = shotInfo.score;
-  ringsCount.textContent = `${shotInfo.ringsCleared} / 12`;
-  scoreVal.textContent = score.toString().padStart(4, '0');
-  missionStatus.textContent = shotInfo.title;
-  camName.textContent = aircraft.cameraMode.toUpperCase();
-
-  let paintCount = 0;
-  function paintShot() {
-    resizeCanvases();
-    if (glRenderer) {
-      glRenderer.render(world, aircraft, 1.0);
-    }
-    hudRenderer.render(aircraft, world, score, 1.0, false);
-
-    paintCount++;
-    if (paintCount < 3) {
-      requestAnimationFrame(paintShot);
-    } else {
+      // Render one high-fidelity frame and signal completion
+      this.renderFrame();
       window.__shotReady = true;
+      console.log('[FlightSimulatorApp] Deterministic screenshot ready. window.__shotReady = true');
+    } else {
+      this.start();
     }
   }
-  requestAnimationFrame(paintShot);
-} else {
-  // Main Simulation Loop
-  function gameLoop(now) {
-    const dt = Math.min((now - lastFrameTime) / 1000, 0.1);
-    lastFrameTime = now;
 
-    if (isPlaying) {
-      gameTime += dt;
-      prevAircraftPos.copy(aircraft.pos);
-
-      const inputState = input.getState();
-      if (inputState.toggleCam) {
-        camName.textContent = aircraft.cameraMode.toUpperCase();
-      }
-      if (inputState.toggleAudio) {
-        sound.init();
-        const enabled = sound.toggle();
-        btnAudio.textContent = enabled ? 'SOUND: ON' : 'SOUND: OFF';
-      }
-
-      aircraft.update(dt, inputState);
-
-      // Terrain and runway collision check
-      const groundElev = world.getElevationAt(aircraft.pos.x, aircraft.pos.z);
-      if (aircraft.pos.y < groundElev + 3.0) {
-        aircraft.pos.y = groundElev + 3.0;
-        if (aircraft.vel.y < 0) aircraft.vel.y = 0;
-      }
-
-      handleRingPasses();
-
-      // Check runway touchdown on final approach
-      if (!isGameOver && world.getClearedCount() >= 12) {
-        const inRunwayX = Math.abs(aircraft.pos.x) <= world.runway.width * 0.6;
-        const inRunwayZ = aircraft.pos.z >= world.runway.thresholdZ && aircraft.pos.z <= world.runway.endZ;
-        if (inRunwayX && inRunwayZ && aircraft.pos.y <= groundElev + 4.0 && aircraft.speedKnots < 200) {
-          score += 5000;
-          completeMission('CARRIER RUNWAY TOUCHDOWN');
-        }
-      }
-
-      const isAb = aircraft.throttle > 1.0;
-      sound.update(aircraft.throttle, aircraft.speedKnots, isAb, aircraft.isStalling);
-
-      updateUI();
-    }
-
-    // Always render 3D WebGL and 2D Avionics HUD
-    if (glRenderer) {
-      glRenderer.render(world, aircraft, gameTime);
-    }
-    hudRenderer.render(aircraft, world, score, gameTime, isGameOver);
-
-    requestAnimationFrame(gameLoop);
+  start() {
+    if (this.isRunning) return;
+    this.isRunning = true;
+    this.lastTime = performance.now();
+    requestAnimationFrame((t) => this.loop(t));
   }
 
-  requestAnimationFrame((now) => {
-    lastFrameTime = now;
-    gameLoop(now);
-  });
+  loop(currentTime) {
+    if (!this.isRunning) return;
+
+    const dt = Math.min(0.1, (currentTime - this.lastTime) / 1000);
+    this.lastTime = currentTime;
+
+    // 1. Process flight inputs
+    this.input.update();
+    const ctrl = this.input.getInputs();
+    this.aircraft.setControls(ctrl);
+
+    // 2. Physics integration
+    this.aircraft.update(dt);
+
+    // 3. Audio synthesis update
+    this.audio.update(this.aircraft);
+
+    // 4. Slalom ring proximity and pass detection
+    this.checkRingInteractions();
+
+    // 5. Render WebGL 3D scene & 2D Avionics HUD
+    this.renderFrame();
+
+    // 6. Update HTML UI badges
+    this.updateUI();
+
+    requestAnimationFrame((t) => this.loop(t));
+  }
+
+  checkRingInteractions() {
+    if (this.activeRingIndex >= this.rings.length) return;
+
+    const activeRing = this.rings[this.activeRingIndex];
+    const dx = this.aircraft.position.x - activeRing.position.x;
+    const dy = this.aircraft.position.y - activeRing.position.y;
+    const dz = this.aircraft.position.z - activeRing.position.z;
+    const dist = Math.hypot(dx, dy, dz);
+
+    // If jet is within ring radius and passes the ring plane
+    if (dist < activeRing.radius * 1.5 && Math.abs(dz) < 18) {
+      if (!activeRing.cleared) {
+        activeRing.cleared = true;
+        this.ringsCompleted++;
+        this.score += 500;
+        this.audio.playRingChime();
+        this.showRingNotification(`WAYPOINT ${activeRing.id} CLEARED! +500 PTS`);
+        this.activeRingIndex++;
+      }
+    }
+  }
+
+  showRingNotification(msg) {
+    const notifyEl = document.getElementById('ring-notification');
+    if (notifyEl) {
+      notifyEl.textContent = msg;
+      notifyEl.classList.add('visible');
+      clearTimeout(this._notifyTimeout);
+      this._notifyTimeout = setTimeout(() => {
+        notifyEl.classList.remove('visible');
+      }, 2200);
+    }
+  }
+
+  updateUI() {
+    const scoreVal = document.getElementById('val-score');
+    if (scoreVal) scoreVal.textContent = String(this.score).padStart(5, '0');
+
+    const ringVal = document.getElementById('val-rings');
+    if (ringVal) ringVal.textContent = `${this.ringsCompleted} / ${this.rings.length}`;
+  }
+
+  renderFrame() {
+    const activeRing = this.rings[this.activeRingIndex] || null;
+
+    // 3D Scene WebGL render
+    this.renderer.render(this.aircraft, this.rings);
+
+    // 2D Tactical HUD overlay render
+    this.hudCtx.clearRect(0, 0, this.hudCanvas.width, this.hudCanvas.height);
+    this.hud.render(this.hudCtx, this.aircraft, activeRing);
+  }
 }
+
+window.addEventListener('DOMContentLoaded', () => {
+  window.flightApp = new FlightSimulatorApp();
+});
+
+export default FlightSimulatorApp;
