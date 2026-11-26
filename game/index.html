@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>SkyFalcon 3D: Tactical Flight Simulator</title>
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+  <!-- 3D WebGL World Canvas -->
+  <canvas id="glcanvas"></canvas>
+
+  <!-- 2D High-Definition Tactical HUD Canvas -->
+  <canvas id="hudcanvas"></canvas>
+
+  <!-- HUD Interface Overlays -->
+  <div id="ui-container">
+    <!-- Top Status Bar -->
+    <div id="top-bar">
+      <div class="hud-item"><span class="label">MISSION</span> <span id="mission-status" class="val">AIR COURSE SLALOM</span></div>
+      <div class="hud-item"><span class="label">RINGS</span> <span id="rings-count" class="val">0 / 12</span></div>
+      <div class="hud-item"><span class="label">SCORE</span> <span id="score-val" class="val">0000</span></div>
+      <div class="hud-item"><span class="label">TIME</span> <span id="time-val" class="val">00:00.0</span></div>
+      <div class="hud-item hud-btn-group">
+        <button id="btn-cam" class="hud-btn" title="Toggle Camera (C)">CAM: <span id="cam-name">CHASE</span></button>
+        <button id="btn-audio" class="hud-btn" title="Toggle Audio (M)">SOUND: ON</button>
+      </div>
+    </div>
+
+    <!-- Start / Briefing Screen -->
+    <div id="screen-start" class="screen-modal">
+      <div class="modal-card">
+        <div class="badge">TACTICAL FLIGHT OPS</div>
+        <h1>SKYFALCON 3D</h1>
+        <p class="tagline">Top Gun Aerobatic Ring Challenge & Carrier Airbase Approach</p>
+        
+        <div class="briefing-box">
+          <h3>PILOT BRIEFING</h3>
+          <p>Take the controls of the experimental <strong>SF-27 Ghost</strong> supersonic tactical aircraft. Navigate the canyon archipelago, pilot through all <strong>12 aerial target rings</strong>, and execute a precision approach to the naval runway.</p>
+        </div>
+
+        <div class="controls-grid">
+          <div class="ctrl-row"><span>Pitch (Elevator):</span> <kbd>W</kbd> / <kbd>S</kbd> or <kbd>&uarr;</kbd> <kbd>&darr;</kbd></div>
+          <div class="ctrl-row"><span>Roll (Ailerons):</span> <kbd>A</kbd> / <kbd>D</kbd> or <kbd>&larr;</kbd> <kbd>&rarr;</kbd></div>
+          <div class="ctrl-row"><span>Yaw (Rudder):</span> <kbd>Q</kbd> / <kbd>E</kbd></div>
+          <div class="ctrl-row"><span>Throttle / Afterburner:</span> <kbd>SHIFT</kbd> (Boost) / <kbd>CTRL</kbd> (Brake)</div>
+          <div class="ctrl-row"><span>Toggle Camera:</span> <kbd>C</kbd> (Cockpit / Chase)</div>
+          <div class="ctrl-row"><span>Flaps / Airbrake:</span> <kbd>F</kbd> (Flaps) / <kbd>B</kbd> (Airbrake)</div>
+        </div>
+
+        <button id="btn-start" class="btn-primary">START FLIGHT</button>
+      </div>
+    </div>
+
+    <!-- Mission Complete Screen -->
+    <div id="screen-complete" class="screen-modal hidden">
+      <div class="modal-card success-card">
+        <div class="badge success-badge">MISSION ACCOMPLISHED</div>
+        <h2>COURSE CLEARED</h2>
+        <div class="score-summary">
+          <div class="stat-item"><span class="stat-lbl">Final Score</span> <span id="final-score" class="stat-num">0</span></div>
+          <div class="stat-item"><span class="stat-lbl">Course Time</span> <span id="final-time" class="stat-num">00:00</span></div>
+          <div class="stat-item"><span class="stat-lbl">Rings Cleared</span> <span id="final-rings" class="stat-num">12 / 12</span></div>
+        </div>
+        <button id="btn-restart" class="btn-primary">FLY AGAIN</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Accessible Screen Reader Status -->
+  <p id="sr-status" role="status" aria-live="polite"></p>
+
+  <!-- Main ES Module Game Bootstrap -->
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
