@@ -1,7 +1,6 @@
 /**
- * 6-DOF Aircraft Flight Dynamics Engine
- * Features realistic aerodynamic forces, lift curves, induced drag,
- * dynamic pressure authority scaling, stall dynamics, and dual camera views.
+ * SkyFalcon 3D - Advanced Flight Dynamics & Systems Simulation Engine
+ * High-fidelity 6-DOF aerodynamic modeling, fuel system, payload, and carrier arrestor wire physics.
  */
 
 export class Vec3 {
@@ -88,6 +87,13 @@ export class Vec3 {
     }
     return this;
   }
+
+  lerp(v, alpha) {
+    this.x += (v.x - this.x) * alpha;
+    this.y += (v.y - this.y) * alpha;
+    this.z += (v.z - this.z) * alpha;
+    return this;
+  }
 }
 
 export class Quat {
@@ -127,42 +133,39 @@ export class Quat {
   }
 
   setFromEuler(pitch, yaw, roll) {
-    // Pitch: X, Yaw: Y, Roll: Z (Aero convention)
-    const c1 = Math.cos(pitch * 0.5);
-    const s1 = Math.sin(pitch * 0.5);
-    const c2 = Math.cos(yaw * 0.5);
-    const s2 = Math.sin(yaw * 0.5);
+    const c1 = Math.cos(yaw * 0.5);
+    const s1 = Math.sin(yaw * 0.5);
+    const c2 = Math.cos(pitch * 0.5);
+    const s2 = Math.sin(pitch * 0.5);
     const c3 = Math.cos(roll * 0.5);
     const s3 = Math.sin(roll * 0.5);
 
-    this.x = s1 * c2 * c3 - c1 * s2 * s3;
-    this.y = c1 * s2 * c3 + s1 * c2 * s3;
-    this.z = c1 * c2 * s3 - s1 * s2 * c3;
-    this.w = c1 * c2 * c3 + s1 * s2 * s3;
-    this.normalize();
-    return this;
+    this.x = s2 * c1 * c3 + c2 * s1 * s3;
+    this.y = c2 * s1 * c3 - s2 * c1 * s3;
+    this.z = c2 * c1 * s3 - s2 * s1 * c3;
+    this.w = c2 * c1 * c3 + s2 * s1 * s3;
+    return this.normalize();
   }
 
   multiply(q) {
-    const x = this.w * q.x + this.x * q.w + this.y * q.z - this.z * q.y;
-    const y = this.w * q.y - this.x * q.z + this.y * q.w + this.z * q.x;
-    const z = this.w * q.z + this.x * q.y - this.y * q.x + this.z * q.w;
-    const w = this.w * q.w - this.x * q.x - this.y * q.y - this.z * q.z;
-    this.x = x;
-    this.y = y;
-    this.z = z;
-    this.w = w;
-    return this;
+    const ax = this.x, ay = this.y, az = this.z, aw = this.w;
+    const bx = q.x, by = q.y, bz = q.z, bw = q.w;
+
+    this.x = aw * bx + ax * bw + ay * bz - az * by;
+    this.y = aw * by - ax * bz + ay * bw + az * bx;
+    this.z = aw * bz + ax * by - ay * bx + az * bw;
+    this.w = aw * bw - ax * bx - ay * by - az * bz;
+    return this.normalize();
   }
 
   normalize() {
-    let l = Math.hypot(this.x, this.y, this.z, this.w);
-    if (l > 1e-6) {
-      l = 1 / l;
-      this.x *= l;
-      this.y *= l;
-      this.z *= l;
-      this.w *= l;
+    const len = Math.sqrt(this.x * this.x + this.y * this.y + this.z * this.z + this.w * this.w);
+    if (len > 1e-6) {
+      const inv = 1 / len;
+      this.x *= inv;
+      this.y *= inv;
+      this.z *= inv;
+      this.w *= inv;
     } else {
       this.identity();
     }
@@ -170,8 +173,8 @@ export class Quat {
   }
 
   transformVector(v, out = new Vec3()) {
-    const vx = v.x, vy = v.y, vz = v.z;
     const qx = this.x, qy = this.y, qz = this.z, qw = this.w;
+    const vx = v.x, vy = v.y, vz = v.z;
 
     const ix = qw * vx + qy * vz - qz * vy;
     const iy = qw * vy + qz * vx - qx * vz;
@@ -184,294 +187,360 @@ export class Quat {
     return out;
   }
 
-  toEuler() {
+  toEuler(out = { pitch: 0, yaw: 0, roll: 0 }) {
     const x = this.x, y = this.y, z = this.z, w = this.w;
-    // Roll (z-axis rotation)
     const sinr_cosp = 2 * (w * z + x * y);
     const cosr_cosp = 1 - 2 * (y * y + z * z);
-    const roll = Math.atan2(sinr_cosp, cosr_cosp);
+    out.roll = Math.atan2(sinr_cosp, cosr_cosp);
 
-    // Pitch (x-axis rotation)
     const sinp = 2 * (w * x - y * z);
-    let pitch = 0;
     if (Math.abs(sinp) >= 1) {
-      pitch = (Math.PI / 2) * Math.sign(sinp);
+      out.pitch = Math.copySign ? Math.copySign(Math.PI / 2, sinp) : (sinp > 0 ? Math.PI / 2 : -Math.PI / 2);
     } else {
-      pitch = Math.asin(sinp);
+      out.pitch = Math.asin(sinp);
     }
 
-    // Yaw (y-axis rotation)
-    const siny_cosp = 2 * (w * y + x * z);
+    const siny_cosp = 2 * (w * y + z * x);
     const cosy_cosp = 1 - 2 * (x * x + y * y);
-    const yaw = Math.atan2(siny_cosp, cosy_cosp);
-
-    return { pitch, yaw, roll };
+    out.yaw = Math.atan2(siny_cosp, cosy_cosp);
+    return out;
   }
 }
 
-export class Aircraft {
+export default class Aircraft {
   constructor(options = {}) {
-    // Spatial vectors
-    this.position = new Vec3(options.x ?? 0, options.y ?? 250, options.z ?? 0);
-    this.velocity = new Vec3(0, 0, -(options.speed ?? 180));
+    // Spatial 6-DOF
+    this.position = new Vec3(options.x || 0, options.y || 450, options.z || 0);
+    this.velocity = new Vec3(options.vx || 0, options.vy || 0, options.vz || 180);
     this.orientation = new Quat();
+    if (options.pitch || options.yaw || options.roll) {
+      this.orientation.setFromEuler(options.pitch || 0, options.yaw || 0, options.roll || 0);
+    }
     this.angularVelocity = new Vec3(0, 0, 0);
     this.euler = { pitch: 0, yaw: 0, roll: 0 };
 
-    if (options.pitch || options.yaw || options.roll) {
-      this.orientation.setFromEuler(options.pitch || 0, options.yaw || 0, options.roll || 0);
-      this.euler = this.orientation.toEuler();
-    }
-
-    // Physical characteristics (F-16 Falcon class fighter)
-    this.mass = options.mass || 10500; // kg
-    this.wingArea = options.wingArea || 27.87; // m^2
-    this.wingSpan = options.wingSpan || 9.45; // m
-    this.aspectRatio = (this.wingSpan * this.wingSpan) / this.wingArea; // ~3.2
-    this.maxMilitaryThrust = options.maxMilitaryThrust || 76000; // Newtons (~17,000 lbf)
-    this.maxAfterburnerThrust = options.maxAfterburnerThrust || 128000; // Newtons (~29,000 lbf)
-
-    // Aerodynamic tuning parameters
-    this.cd0 = 0.021; // Parasitic profile drag
-    this.oswaldEfficiency = 0.82;
-    this.stallAoADeg = 18.5; // Critical stall angle of attack
-    this.gravity = 9.80665;
-
-    // Flight controls inputs (-1 to +1, or normalized)
-    this.pitchInput = 0;
-    this.rollInput = 0;
-    this.yawInput = 0;
-    this.throttle = options.throttle ?? 0.85; // 0.0 to 1.5 (1.0 - 1.5 is Afterburner)
+    // Flight Controls & Actuators
+    this.pitchInput = 0;   // [-1, 1]
+    this.rollInput = 0;    // [-1, 1]
+    this.yawInput = 0;     // [-1, 1]
+    this.throttle = 0.65;  // [0.0, 1.5] (>1.0 activates Afterburner)
     this.afterburner = false;
-    this.airbrake = 0; // 0 (stowed) to 1 (deployed)
-    this.flaps = 0; // 0 (retracted) to 1 (full)
-    this.gear = options.gear ?? false;
-    this.cameraMode = options.cameraMode || 'chase'; // 'chase' or 'cockpit'
+    this.airbrake = 0.0;   // [0, 1]
+    this.flaps = 0.0;      // [0, 1]
+    this.gear = false;
+    this.hook = false;     // Tailhook state
+    this.cameraMode = 'chase'; // 'chase' | 'cockpit'
 
-    // Telemetry state
-    this.speed = 180; // m/s
-    this.speedKnots = 350;
-    this.altitudeFt = 820;
-    this.headingDeg = 0;
-    this.pitchDeg = 0;
-    this.rollRad = 0;
-    this.aoa = 0; // Radians
-    this.aoaDeg = 0;
-    this.sideslip = 0;
-    this.dynamicPressure = 0; // Pa
+    // Aircraft Physical Properties (Modern multi-role airframe like F/A-18 & Rafale)
+    this.baseDryMass = 10500; // kg
+    this.mass = 10500;        // kg (dynamically adjusted with retardant load)
+    this.wingArea = 27.87;    // m^2
+    this.wingSpan = 9.45;     // m
+    this.aspectRatio = (this.wingSpan * this.wingSpan) / this.wingArea; // ~3.2
+    this.oswaldEfficiency = 0.82;
+    this.maxMilitaryThrust = 76000;    // N (76 kN)
+    this.maxAfterburnerThrust = 128000;// N (128 kN)
+    this.stallAoADeg = 18.5;  // deg
+    this.gravity = 9.80665;   // m/s^2
+
+    // Fuel System
+    this.fuel = 100.0; // percent
+    this.isFlameout = false;
+
+    // Structural Integrity & G-Forces
     this.gForce = 1.0;
-    this.isStalling = false;
-    this.thrustNewtons = 0;
-    this.liftNewtons = 0;
-    this.dragNewtons = 0;
-    this.onGround = false;
+    this.peakG = 1.0;
+    this.damage = 0.0; // [0, 100]
+    this.overGWarning = false;
+
+    // Aerial Firefighting Water/Retardant Drop System
+    this.retardantMaxGallons = 3000;
+    this.retardantGallons = 3000; // 100%
+    this.isDroppingRetardant = false;
+    this.retardantKgPerGallon = 1.6; // ~1.6 kg / gallon density
+
+    // Carrier Deck Arrestor Gear Physics
+    this.trappedWire = false;
+    this.arrestTime = 0;
+    this.arrestDuration = 1.8; // Arrest wire pulls jet to 0 in 1.8s
+    this.touchdownSpeed = 0;
+
+    // Diagnostic & HUD Metrics
+    this.mach = 0.55;
+    this.dynamicPressure = 0;
+    this.altitudeMSL = this.position.y;
+    this.indicatedAirspeedKnots = 350;
+    this.verticalSpeedFPM = 0;
+    this.aoaDeg = 0;
+    this.sideslipDeg = 0;
+
+    // Temporary scratch vectors to prevent GC allocations in loop
+    this._forward = new Vec3();
+    this._up = new Vec3();
+    this._right = new Vec3();
+    this._relWind = new Vec3();
+    this._liftVec = new Vec3();
+    this._dragVec = new Vec3();
+    this._thrustVec = new Vec3();
+    this._accel = new Vec3();
   }
 
-  /**
-   * Set flight control inputs
-   */
-  setControls(ctrl = {}) {
-    if (ctrl.pitch !== undefined) this.pitchInput = Math.max(-1, Math.min(1, ctrl.pitch));
-    if (ctrl.roll !== undefined) this.rollInput = Math.max(-1, Math.min(1, ctrl.roll));
-    if (ctrl.yaw !== undefined) this.yawInput = Math.max(-1, Math.min(1, ctrl.yaw));
-    if (ctrl.throttle !== undefined) this.throttle = Math.max(0, Math.min(1.5, ctrl.throttle));
-    if (ctrl.afterburner !== undefined) this.afterburner = !!ctrl.afterburner;
-    if (ctrl.airbrake !== undefined) this.airbrake = Math.max(0, Math.min(1, ctrl.airbrake));
-    if (ctrl.flaps !== undefined) this.flaps = Math.max(0, Math.min(1, ctrl.flaps));
-    if (ctrl.gear !== undefined) this.gear = !!ctrl.gear;
-    if (ctrl.cameraMode !== undefined) this.cameraMode = ctrl.cameraMode;
+  get effectiveMass() {
+    return this.baseDryMass + this.retardantGallons * this.retardantKgPerGallon;
   }
 
-  toggleCamera() {
-    this.cameraMode = this.cameraMode === 'chase' ? 'cockpit' : 'chase';
-    return this.cameraMode;
-  }
+  update(dt, world) {
+    if (dt <= 0) return;
+    dt = Math.min(dt, 0.1); // clamp to prevent physics explosion
 
-  getForwardVector() {
-    return this.orientation.transformVector(new Vec3(0, 0, -1));
-  }
-
-  getRightVector() {
-    return this.orientation.transformVector(new Vec3(1, 0, 0));
-  }
-
-  getUpVector() {
-    return this.orientation.transformVector(new Vec3(0, 1, 0));
-  }
-
-  /**
-   * Primary physics integration step
-   * @param {number} dt Delta time in seconds
-   */
-  update(dt = 1 / 60) {
-    dt = Math.max(0.001, Math.min(0.1, dt));
-
-    const fwd = this.getForwardVector();
-    const right = this.getRightVector();
-    const up = this.getUpVector();
-
-    this.speed = this.velocity.length();
-    this.speedKnots = this.speed * 1.94384;
-    this.altitudeFt = this.position.y * 3.28084;
-
-    // Atmospheric density based on barometric formula
-    const airDensity = 1.225 * Math.exp(-Math.max(0, this.position.y) / 8500);
-    this.dynamicPressure = 0.5 * airDensity * (this.speed * this.speed);
-
-    // Aerodynamic local velocity decomposition
-    let localVelX = 0, localVelY = 0, localVelZ = 0;
-    if (this.speed > 0.1) {
-      localVelX = this.velocity.dot(right);
-      localVelY = this.velocity.dot(up);
-      localVelZ = this.velocity.dot(fwd);
-
-      // Angle of Attack (AoA)
-      this.aoa = Math.atan2(-localVelY, Math.max(1.0, -localVelZ));
-      this.aoaDeg = (this.aoa * 180) / Math.PI;
-
-      // Sideslip angle (Beta)
-      this.sideslip = Math.atan2(localVelX, Math.max(1.0, -localVelZ));
+    // 1. Fuel Burn & Engine Flameout Logic
+    if (this.fuel > 0 && !this.isFlameout) {
+      this.afterburner = this.throttle > 1.0;
+      const burnMultiplier = this.afterburner ? 4.0 : 1.0;
+      const burnRate = 0.05 * this.throttle * burnMultiplier; // % per sec
+      this.fuel = Math.max(0, this.fuel - burnRate * dt);
+      if (this.fuel <= 0) {
+        this.isFlameout = true;
+        this.throttle = 0;
+        this.afterburner = false;
+      }
     } else {
-      this.aoa = 0;
-      this.aoaDeg = 0;
-      this.sideslip = 0;
+      this.throttle = 0;
+      this.afterburner = false;
     }
 
-    // Stall calculation
-    const criticalAoA = (this.stallAoADeg * Math.PI) / 180;
-    const isAoAStall = Math.abs(this.aoa) > criticalAoA;
-    const isSpeedStall = this.speed < 45 && this.position.y > 10;
-    this.isStalling = isAoAStall || isSpeedStall;
+    // 2. Retardant Water Drop System
+    if (this.isDroppingRetardant && this.retardantGallons > 0) {
+      const dropRate = 450; // gal/s
+      const dropped = Math.min(this.retardantGallons, dropRate * dt);
+      this.retardantGallons -= dropped;
+      if (world && typeof world.recordRetardantDrop === 'function') {
+        world.recordRetardantDrop(this.position, dropped);
+      }
+    }
+    this.mass = this.effectiveMass;
 
-    // Lift coefficient (Cl) curve with post-stall decay
-    let cl = 0;
-    if (Math.abs(this.aoa) <= criticalAoA) {
-      // Linear thin-airfoil lift slope ~ 2 * PI * AoA
-      cl = 5.2 * this.aoa;
+    // 3. Orientation & Unit Frame Vectors
+    this.orientation.transformVector(new Vec3(0, 0, 1), this._forward);
+    this.orientation.transformVector(new Vec3(0, 1, 0), this._up);
+    this.orientation.transformVector(new Vec3(1, 0, 0), this._right);
+    this.orientation.toEuler(this.euler);
+
+    // 4. Atmosphere & Dynamic Pressure
+    const altitude = Math.max(0, this.position.y);
+    this.altitudeMSL = altitude;
+    // Standard barometric atmosphere formula: rho = rho0 * exp(-alt / 8500)
+    const airDensity = 1.225 * Math.exp(-altitude / 8500.0);
+    const speed = this.velocity.length();
+    this.dynamicPressure = 0.5 * airDensity * speed * speed;
+
+    // Speed of sound: a = sqrt(gamma * R * T) approx 340 m/s at sea level down to 295 m/s at 11,000m
+    const tempK = Math.max(216.65, 288.15 - 0.0065 * altitude);
+    const speedOfSound = Math.sqrt(1.4 * 287.05 * tempK);
+    this.mach = speed / speedOfSound;
+    this.indicatedAirspeedKnots = speed * 1.94384;
+    this.verticalSpeedFPM = this.velocity.y * 196.85;
+
+    // 5. Aerodynamic Angles: AoA & Sideslip
+    if (speed > 2.0) {
+      const velNorm = this.velocity.clone().normalize();
+      const dotFwd = Math.max(-1, Math.min(1, velNorm.dot(this._forward)));
+      const dotUp = velNorm.dot(this._up);
+      const dotRight = velNorm.dot(this._right);
+
+      this.aoaDeg = Math.atan2(-dotUp, dotFwd) * (180 / Math.PI);
+      this.sideslipDeg = Math.asin(Math.max(-1, Math.min(1, dotRight))) * (180 / Math.PI);
     } else {
-      // Post-stall lift cliff
-      const sign = Math.sign(this.aoa);
-      const stallDrop = Math.cos((Math.abs(this.aoa) - criticalAoA) * 2.5);
-      cl = sign * 5.2 * criticalAoA * Math.max(0.2, stallDrop);
+      this.aoaDeg = 0;
+      this.sideslipDeg = 0;
+    }
+
+    // 6. Carrier Arrestor Wire Deceleration Interception
+    if (this.trappedWire) {
+      this.arrestTime += dt;
+      const progress = Math.min(1.0, this.arrestTime / this.arrestDuration);
+      const decelFactor = Math.pow(1.0 - progress, 2);
+      this.velocity.scale(decelFactor);
+      this.angularVelocity.scale(0.8);
+      if (progress >= 1.0) {
+        this.velocity.set(0, 0, 0);
+        this.angularVelocity.set(0, 0, 0);
+      }
+      this.position.addScaled(this.velocity, dt);
+      return;
+    }
+
+    // Check Carrier Deck Trapping Wire Contact
+    // Deck Wire Zone: z between 1850 and 2050, x between -35 and 35, altitude <= 8.8m
+    if (this.hook && !this.trappedWire && this.gear) {
+      if (this.position.z >= 1850 && this.position.z <= 2050 &&
+          Math.abs(this.position.x) <= 35 &&
+          this.position.y <= 8.8 && this.position.y >= 7.0 &&
+          speed > 15) {
+        this.trappedWire = true;
+        this.touchdownSpeed = speed;
+        this.arrestTime = 0;
+      }
+    }
+
+    // 7. Aerodynamic Lift, Drag & Moments
+    // Lift curve: linear region up to stallAoA, then sharp stall cliff
+    const aoaRad = (this.aoaDeg * Math.PI) / 180;
+    const stallRad = (this.stallAoADeg * Math.PI) / 180;
+    let cl = 0;
+    if (Math.abs(aoaRad) < stallRad) {
+      cl = 2 * Math.PI * aoaRad;
+    } else {
+      // Post-stall cliff
+      const sign = Math.sign(aoaRad);
+      cl = sign * 2 * Math.PI * stallRad * Math.exp(-4.5 * (Math.abs(aoaRad) - stallRad));
     }
     // Flaps augment lift coefficient
     cl += this.flaps * 0.45;
 
-    // Drag coefficient (Cd): Parasitic + Induced + Control Devices
-    const kInduced = 1 / (Math.PI * this.aspectRatio * this.oswaldEfficiency);
-    let cd = this.cd0 + kInduced * (cl * cl);
-    cd += this.airbrake * 0.085;
-    cd += (this.gear ? 0.045 : 0.0);
-    cd += this.flaps * 0.035;
+    // Induced drag: cd_i = cl^2 / (pi * AR * e)
+    const cdInduced = (cl * cl) / (Math.PI * this.aspectRatio * this.oswaldEfficiency);
+    // Parasitic base drag + control surface deploy penalties
+    let cdParasitic = 0.021;
+    if (this.airbrake > 0) cdParasitic += this.airbrake * 0.085;
+    if (this.gear) cdParasitic += 0.045;
+    if (this.flaps > 0) cdParasitic += this.flaps * 0.035;
 
-    // Forces calculation
-    this.liftNewtons = this.dynamicPressure * this.wingArea * cl;
-    this.dragNewtons = this.dynamicPressure * this.wingArea * cd;
+    // Wave drag rise near Mach 1.0
+    if (this.mach > 0.85) {
+      const machOver = Math.max(0, this.mach - 0.85);
+      cdParasitic += Math.pow(machOver * 3.5, 2) * 0.09;
+    }
 
-    // Engine Thrust calculation (Military vs Afterburner)
-    this.afterburner = this.throttle > 1.0 || (this.afterburner && this.throttle > 0.8);
-    if (this.throttle <= 1.0) {
-      this.thrustNewtons = this.throttle * this.maxMilitaryThrust;
+    const totalCd = cdParasitic + cdInduced;
+
+    // Aerodynamic force magnitudes
+    const liftMag = cl * this.dynamicPressure * this.wingArea;
+    const dragMag = totalCd * this.dynamicPressure * this.wingArea;
+
+    // Direction vectors for lift (perpendicular to relative wind and wings) and drag (opposing velocity)
+    const liftDir = this._up.clone();
+    this._liftVec.copy(liftDir).scale(liftMag);
+
+    if (speed > 1e-3) {
+      this._dragVec.copy(this.velocity).normalize().scale(-dragMag);
     } else {
-      const abFactor = (this.throttle - 1.0) / 0.5;
-      this.thrustNewtons =
-        this.maxMilitaryThrust + abFactor * (this.maxAfterburnerThrust - this.maxMilitaryThrust);
+      this._dragVec.set(0, 0, 0);
     }
 
-    // Acceleration vector assembly
-    const totalForce = new Vec3();
+    // 8. Engine Thrust
+    let thrustN = 0;
+    if (!this.isFlameout && this.fuel > 0) {
+      if (this.throttle <= 1.0) {
+        thrustN = this.throttle * this.maxMilitaryThrust;
+      } else {
+        const abRatio = (this.throttle - 1.0) / 0.5;
+        thrustN = this.maxMilitaryThrust + abRatio * (this.maxAfterburnerThrust - this.maxMilitaryThrust);
+      }
+    }
+    this._thrustVec.copy(this._forward).scale(thrustN);
 
-    // 1. Thrust along aircraft nose
-    totalForce.addScaled(fwd, this.thrustNewtons);
+    // 9. Gravity
+    const gravityForce = new Vec3(0, -this.mass * this.gravity, 0);
 
-    // 2. Drag opposing relative wind
-    if (this.speed > 0.1) {
-      const velNorm = this.velocity.clone().normalize();
-      totalForce.addScaled(velNorm, -this.dragNewtons);
+    // 10. Net Forces and Acceleration
+    this._accel.set(0, 0, 0)
+      .add(this._thrustVec)
+      .add(this._liftVec)
+      .add(this._dragVec)
+      .add(gravityForce)
+      .scale(1.0 / this.mass);
+
+    // G-Force Calculation (Sensed normal load factor)
+    // Sensed acceleration = (Lift + Thrust normal components) / (mass * g)
+    const sensedLiftAccel = liftMag / this.mass;
+    this.gForce = (sensedLiftAccel / this.gravity) * Math.cos(this.euler.roll) + Math.sin(this.euler.pitch);
+    if (Math.abs(this.gForce) > this.peakG) {
+      this.peakG = Math.abs(this.gForce);
     }
 
-    // 3. Lift perpendicular to velocity and right axis
-    if (this.speed > 0.1) {
-      const liftDir = this.velocity.clone().cross(right).normalize();
-      totalForce.addScaled(liftDir, this.liftNewtons);
+    // Structural Integrity & Over-G Damage
+    if (Math.abs(this.gForce) > 7.5) {
+      this.overGWarning = true;
+      const excessG = Math.abs(this.gForce) - 7.5;
+      this.damage = Math.min(100, this.damage + excessG * 4.5 * dt);
     } else {
-      totalForce.addScaled(up, this.liftNewtons);
+      this.overGWarning = false;
     }
 
-    // 4. Gravity (downward Z/Y)
-    totalForce.y -= this.mass * this.gravity;
-
-    // Linear motion integration
-    const acceleration = totalForce.scale(1 / this.mass);
-    this.velocity.addScaled(acceleration, dt);
+    // Integrate Linear Velocity & Position
+    this.velocity.addScaled(this._accel, dt);
     this.position.addScaled(this.velocity, dt);
 
-    // Aerodynamic control surface authority scaling with dynamic pressure
-    const dynamicAuthority = Math.min(1.2, Math.max(0.08, this.dynamicPressure / 16000));
+    // 11. Rotational Dynamics & Control Authority
+    // Control surface effectiveness scales with dynamic pressure q / qRef
+    const qRef = 0.5 * 1.225 * 160 * 160; // baseline at ~160 m/s (~310 kts)
+    const dynamicAuthority = Math.max(0.15, Math.min(1.4, this.dynamicPressure / qRef));
 
-    // Torque & angular damping
-    const pitchRate = this.pitchInput * 2.8 * dynamicAuthority;
-    const rollRate = this.rollInput * 4.6 * dynamicAuthority;
-    const yawRate = this.yawInput * 1.2 * dynamicAuthority;
+    // Pitch, Roll, Yaw rates
+    const pitchRate = this.pitchInput * 2.2 * dynamicAuthority;
+    const rollRate = this.rollInput * 3.8 * dynamicAuthority;
+    const yawRate = this.yawInput * 0.9 * dynamicAuthority;
 
-    const rotDelta = new Quat();
-    rotDelta.setFromEuler(pitchRate * dt, yawRate * dt, -rollRate * dt);
-    this.orientation.multiply(rotDelta);
-    this.orientation.normalize();
+    // Pitch damping and natural stability
+    const pitchDamping = -this.angularVelocity.x * 2.5;
+    const rollDamping = -this.angularVelocity.z * 3.0;
+    const yawDamping = -this.angularVelocity.y * 2.0;
 
-    // Centrifugal G-Force calculation
-    const normalAccel = this.liftNewtons / this.mass;
-    this.gForce = (normalAccel + up.y * this.gravity) / this.gravity;
+    this.angularVelocity.x += (pitchRate + pitchDamping) * dt * 8.0;
+    this.angularVelocity.y += (yawRate + yawDamping) * dt * 8.0;
+    this.angularVelocity.z += (rollRate + rollDamping) * dt * 8.0;
 
-    // Ground clamping & collision handling
-    if (this.position.y <= 0) {
-      this.position.y = 0;
-      this.onGround = true;
-      if (this.velocity.y < 0) this.velocity.y = 0;
-      // Ground friction
-      this.velocity.x *= 0.98;
-      this.velocity.z *= 0.98;
-    } else {
-      this.onGround = false;
+    // Delta rotation quaternion from angular velocity
+    const rotSpeed = this.angularVelocity.length();
+    if (rotSpeed > 1e-5) {
+      const axis = this.angularVelocity.clone().normalize();
+      const halfAngle = (rotSpeed * dt) * 0.5;
+      const sinA = Math.sin(halfAngle);
+      const cosA = Math.cos(halfAngle);
+      // Local angular rotation transformed to aircraft space
+      const localDeltaQuat = new Quat(axis.x * sinA, axis.y * sinA, axis.z * sinA, cosA);
+      this.orientation.multiply(localDeltaQuat);
     }
 
-    // Update Euler angles
-    this.euler = this.orientation.toEuler();
-    this.pitchDeg = (this.euler.pitch * 180) / Math.PI;
-    this.rollRad = this.euler.roll;
-    this.headingDeg = (((this.euler.yaw * 180) / Math.PI) % 360 + 360) % 360;
+    // Ground & Sea level collision boundary
+    const minAlt = 1.0;
+    if (world && typeof world.getElevationAt === 'function') {
+      const terrainElev = world.getElevationAt(this.position.x, this.position.z);
+      if (this.position.y < terrainElev + minAlt) {
+        this.position.y = terrainElev + minAlt;
+        if (this.velocity.y < -5.0 && !this.trappedWire) {
+          // Hard impact
+          this.damage = 100;
+        }
+        this.velocity.y = Math.max(0, this.velocity.y);
+      }
+    } else if (this.position.y < minAlt) {
+      this.position.y = minAlt;
+      this.velocity.y = Math.max(0, this.velocity.y);
+    }
   }
 
-  /**
-   * Cockpit camera view vectors
-   */
-  getCockpitCamera() {
-    const fwd = this.getForwardVector();
-    const up = this.getUpVector();
-    // Pilot eye position (offset from CG)
-    const eye = this.position.clone().addScaled(fwd, 2.1).addScaled(up, 0.95);
-    const target = eye.clone().addScaled(fwd, 150);
-    return { eye, target, up };
+  // Tactical Camera Systems
+  getCockpitCamera(outPos = new Vec3(), outTarget = new Vec3()) {
+    // Pilot eye point: 0.6m up, 2.8m forward from CG
+    this.orientation.transformVector(new Vec3(0, 0.75, 2.8), outPos);
+    outPos.add(this.position);
+
+    // Look target along aircraft forward vector
+    this.orientation.transformVector(new Vec3(0, 0.70, 50.0), outTarget);
+    outTarget.add(this.position);
+    return { position: outPos, target: outTarget };
   }
 
-  /**
-   * Chase camera view vectors
-   */
-  getChaseCamera() {
-    const fwd = this.getForwardVector();
-    const up = this.getUpVector();
-    // Trailing behind and slightly elevated above jet
-    const eye = this.position.clone().addScaled(fwd, -28.0).addScaled(up, 6.8);
-    const target = this.position.clone().addScaled(fwd, 40.0);
-    return { eye, target, up };
-  }
+  getChaseCamera(outPos = new Vec3(), outTarget = new Vec3(), distance = 24.0, height = 5.2) {
+    // Camera is behind (-z) and slightly above (+y)
+    this.orientation.transformVector(new Vec3(0, height, -distance), outPos);
+    outPos.add(this.position);
 
-  /**
-   * Active camera view depending on cameraMode
-   */
-  getCameraView(mode = this.cameraMode) {
-    return mode === 'cockpit' ? this.getCockpitCamera() : this.getChaseCamera();
+    // Target is slightly ahead of aircraft CG
+    this.orientation.transformVector(new Vec3(0, 1.2, 8.0), outTarget);
+    outTarget.add(this.position);
+    return { position: outPos, target: outTarget };
   }
 }
-
-export default Aircraft;

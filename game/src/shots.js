@@ -1,154 +1,92 @@
 /**
- * Deterministic Screenshot Staging Engine
- * Sets up iconic cinematic vignettes for camera captures.
+ * SkyFalcon 3D - Deterministic Screenshot Staging Engine
+ * Sets up aircraft state, mission scenario, camera position, and flight attitude
+ * for the 4 required iconic competition captures.
  */
 
-/**
- * Configure aircraft and world environment for a specific named screenshot
- * @param {string} name 'chase' | 'cockpit' | 'rings' | 'runway'
- * @param {Object} aircraft 6-DOF Aircraft instance
- * @param {Object} world Simulation world & environment
- * @returns {Object} Staged shot parameters and description
- */
-export function stageShot(name, aircraft, world = {}) {
-  console.log(`[stageShot] Configuring deterministic staging scenario: "${name}"`);
+import { SORTIE_TYPES } from './world.js';
+
+export function stageShot(name, aircraft, world) {
+  if (!aircraft || !world) return;
 
   switch (name) {
-    case 'chase': {
-      // Supersonic jet banked gracefully over island canyon with afterburner glowing
+    case 'carrier': {
+      // 1. CARRIER: Naval carrier 3-wire trap final approach attitude
+      // Positioned on a 3.5-degree glideslope directly aligned with CVN-78 flight deck (deck at z=1950)
+      world.initSortie(SORTIE_TYPES.CARRIER_LANDING);
+      aircraft.position.set(0, 38.0, 1480);
+      aircraft.velocity.set(0, -3.2, 72); // ~140 knots on-speed approach
+      // Nose-up attitude for high AoA carrier approach (approx 7.5 deg pitch up)
+      aircraft.orientation.setFromEuler(0.13, 0, 0);
+      aircraft.gear = true;
+      aircraft.flaps = 1.0;
+      aircraft.hook = true;
+      aircraft.airbrake = 0.0;
+      aircraft.throttle = 0.72; // on-speed approach power
       aircraft.cameraMode = 'chase';
-      aircraft.position.set(1450, 680, -920);
-      aircraft.velocity.set(120, 15, -340); // ~360 m/s (~Mach 1.15)
-      aircraft.orientation.setFromEuler(
-        (9 * Math.PI) / 180,   // +9 deg pitch climb
-        (-25 * Math.PI) / 180, // heading 335 deg
-        (38 * Math.PI) / 180   // +38 deg graceful bank
-      );
-      aircraft.euler = aircraft.orientation.toEuler();
-      aircraft.throttle = 1.45; // Max Afterburner
-      aircraft.afterburner = true;
-      aircraft.airbrake = 0;
-      aircraft.flaps = 0;
-      aircraft.gear = false;
-      aircraft.speed = 360;
-      aircraft.speedKnots = 700;
-      aircraft.gForce = 2.4;
-      aircraft.isStalling = false;
+      aircraft.fuel = 65.0;
+      break;
+    }
 
-      if (world.environment) {
-        world.environment.sunElevation = 24; // Golden canyon light
-        world.environment.sunAzimuth = 195;
-        world.environment.cloudDensity = 0.28;
-      }
-      return {
-        name: 'chase',
-        description: 'Supersonic jet banked gracefully over island canyon with afterburner glowing',
-        camera: aircraft.getChaseCamera(),
-      };
+    case 'wildfire': {
+      // 2. WILDFIRE: Low-level mountain pass retardant drop over blazing forest wildfire
+      world.initSortie(SORTIE_TYPES.WILDFIRE_BOMBER);
+      const targetFire = world.wildfires[1] || { pos: { x: -500, y: 180, z: 1650 } };
+      aircraft.position.set(targetFire.pos.x, targetFire.pos.y + 65.0, targetFire.pos.z - 80.0);
+      aircraft.velocity.set(0, 0, 110);
+      aircraft.orientation.setFromEuler(-0.04, 0, 0);
+      aircraft.gear = false;
+      aircraft.flaps = 0.5;
+      aircraft.isDroppingRetardant = true;
+      aircraft.retardantGallons = 2400;
+      aircraft.throttle = 0.85;
+      aircraft.cameraMode = 'chase';
+      aircraft.fuel = 82.0;
+
+      // Seed immediate retardant drop impact
+      world.recordRetardantDrop(aircraft.position, 150);
+      break;
     }
 
     case 'cockpit': {
-      // First-person cockpit view with luminous HUD instruments aligned on target ring
+      // 3. COCKPIT: First-person cockpit view with luminous HUD pitch ladder, fuel gauge, ILS crosshairs centered
+      world.initSortie(SORTIE_TYPES.CANYON_SLALOM);
+      aircraft.position.set(0, 350.0, 450.0);
+      aircraft.velocity.set(0, -2.0, 160.0);
+      aircraft.orientation.setFromEuler(0.02, 0, 0);
       aircraft.cameraMode = 'cockpit';
-      aircraft.position.set(0, 320, -500);
-      aircraft.velocity.set(0, 0, -220); // ~220 m/s (~430 KT)
-      aircraft.orientation.setFromEuler(0, 0, 0); // Level flight
-      aircraft.euler = aircraft.orientation.toEuler();
-      aircraft.throttle = 0.88;
-      aircraft.afterburner = false;
-      aircraft.airbrake = 0;
-      aircraft.flaps = 0;
+      aircraft.throttle = 0.90;
+      aircraft.flaps = 0.0;
       aircraft.gear = false;
-      aircraft.speed = 220;
-      aircraft.speedKnots = 428;
-      aircraft.gForce = 1.0;
-      aircraft.isStalling = false;
-
-      // Position target ring directly ahead in the reticle crosshair
-      if (world.activeRing) {
-        world.activeRing.position = { x: 0, y: 320, z: -1100 };
-      }
-      return {
-        name: 'cockpit',
-        description: 'First-person cockpit view with luminous HUD instruments aligned on target ring',
-        camera: aircraft.getCockpitCamera(),
-      };
+      aircraft.fuel = 78.5;
+      aircraft.retardantGallons = 3000;
+      break;
     }
 
-    case 'rings': {
-      // Steep 48-degree high-G bank through glowing neon target ring
-      aircraft.cameraMode = 'chase';
-      aircraft.position.set(380, 240, -1820);
-      aircraft.velocity.set(-145, 20, -210); // High-rate turning velocity
-      aircraft.orientation.setFromEuler(
-        (12 * Math.PI) / 180,  // +12 deg pitch pull
-        (-40 * Math.PI) / 180, // heading 320 deg
-        (-48 * Math.PI) / 180  // -48 deg steep high-G bank
-      );
-      aircraft.euler = aircraft.orientation.toEuler();
-      aircraft.throttle = 1.25;
+    case 'slalom': {
+      // 4. SLALOM: High-G supersonic 45-degree bank through glowing canyon slalom ring with full afterburner
+      world.initSortie(SORTIE_TYPES.CANYON_SLALOM);
+      const targetRing = world.rings[2] || { pos: { x: -380, y: 260, z: 1250 } };
+      aircraft.position.set(targetRing.pos.x + 15, targetRing.pos.y - 2, targetRing.pos.z - 45);
+      aircraft.velocity.set(-30, 10, 240); // high speed
+      // 45-degree aggressive tactical bank angle (roll ~0.785 rad, pitch ~0.15 rad)
+      aircraft.orientation.setFromEuler(0.15, -0.4, 0.785);
+      aircraft.throttle = 1.45; // Afterburner active!
       aircraft.afterburner = true;
-      aircraft.airbrake = 0;
-      aircraft.flaps = 0;
       aircraft.gear = false;
-      aircraft.speed = 260;
-      aircraft.speedKnots = 505;
-      aircraft.gForce = 5.2; // 5.2G pull
-      aircraft.isStalling = false;
-
-      // Position neon ring directly framing the aircraft pass
-      if (world.activeRing) {
-        world.activeRing.position = { x: 375, y: 242, z: -1830 };
-        world.activeRing.radius = 28;
-        world.activeRing.color = '#00ffff';
-      }
-      return {
-        name: 'rings',
-        description: 'Steep 48-degree high-G bank through glowing neon target ring',
-        camera: aircraft.getChaseCamera(),
-      };
-    }
-
-    case 'runway': {
-      // Precision naval airbase runway approach attitude, flaps down, gear down
+      aircraft.flaps = 0.0;
+      aircraft.gForce = 5.8;
+      aircraft.peakG = 6.4;
       aircraft.cameraMode = 'chase';
-      aircraft.position.set(0, 52, 650); // Final approach glide path
-      aircraft.velocity.set(0, -3.8, -72); // ~72 m/s (~140 KT approach speed)
-      aircraft.orientation.setFromEuler(
-        (5.5 * Math.PI) / 180, // 5.5 deg nose-up landing flare attitude
-        0,
-        0
-      );
-      aircraft.euler = aircraft.orientation.toEuler();
-      aircraft.throttle = 0.48; // Approach power
-      aircraft.afterburner = false;
-      aircraft.airbrake = 0.35; // Spoilers partially deployed
-      aircraft.flaps = 1.0; // Full flaps
-      aircraft.gear = true; // Landing gear locked down
-      aircraft.speed = 72;
-      aircraft.speedKnots = 140;
-      aircraft.altitudeFt = 170;
-      aircraft.gForce = 1.0;
-      aircraft.isStalling = false;
-
-      if (world.runway) {
-        world.runway.position = { x: 0, y: 0, z: -200 };
-      }
-      return {
-        name: 'runway',
-        description: 'Precision naval airbase runway approach attitude, flaps down, gear down',
-        camera: aircraft.getChaseCamera(),
-      };
+      aircraft.fuel = 54.0;
+      break;
     }
 
     default:
-      console.warn(`[stageShot] Unknown shot profile name: "${name}"`);
-      return {
-        name,
-        description: 'Custom staging configuration',
-        camera: aircraft.getCameraView(),
-      };
+      console.warn(`[stageShot] Unknown shot identifier: ${name}`);
+      break;
   }
-}
 
-export default stageShot;
+  // Force one physics step sync
+  aircraft.update(0.001, world);
+}
