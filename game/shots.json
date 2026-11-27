@@ -1,0 +1,26 @@
+[
+  {
+    "name": "carrier",
+    "url": "http://localhost:3000/?shot=carrier&seed=1",
+    "description": "Carrier 3-wire trap final approach attitude on 3.5° glideslope with FLOLS meatball and ILS needles",
+    "waitFor": "__shotReady"
+  },
+  {
+    "name": "wildfire",
+    "url": "http://localhost:3000/?shot=wildfire&seed=1",
+    "description": "Low-level mountain pass retardant drop over blazing forest wildfire with slurry plume and smoke column",
+    "waitFor": "__shotReady"
+  },
+  {
+    "name": "cockpit",
+    "url": "http://localhost:3000/?shot=cockpit&seed=1",
+    "description": "First-person cockpit view with luminous HUD pitch ladder, fuel telemetry, and canyon approach",
+    "waitFor": "__shotReady"
+  },
+  {
+    "name": "slalom",
+    "url": "http://localhost:3000/?shot=slalom&seed=1",
+    "description": "High-G supersonic 45-degree tactical bank through illuminated canyon slalom ring with afterburner",
+    "waitFor": "__shotReady"
+  }
+]
